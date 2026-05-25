@@ -1,0 +1,84 @@
+name: Deploy URL Shortener
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # required for OIDC auth to AWS
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  SAM_STACK_NAME: url-shortener
+  FRONTEND_BUCKET_PREFIX: url-shortener-frontend
+
+jobs:
+  deploy:
+    name: SAM Deploy + Frontend Sync
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: SAM build
+        run: sam build --use-container
+
+      - name: SAM deploy
+        run: |
+          sam deploy \
+            --stack-name ${{ env.SAM_STACK_NAME }} \
+            --region ${{ env.AWS_REGION }} \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --resolve-s3
+
+      - name: Get API endpoint from stack outputs
+        id: api
+        run: |
+          ENDPOINT=$(aws cloudformation describe-stacks \
+            --stack-name ${{ env.SAM_STACK_NAME }} \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiEndpoint'].OutputValue" \
+            --output text)
+          echo "endpoint=$ENDPOINT" >> $GITHUB_OUTPUT
+
+      - name: Inject API endpoint into frontend
+        run: |
+          sed -i "s|YOUR_API_GATEWAY_URL|${{ steps.api.outputs.endpoint }}|g" frontend/app.js
+
+      - name: Get frontend bucket name from stack outputs
+        id: bucket
+        run: |
+          BUCKET=$(aws cloudformation describe-stacks \
+            --stack-name ${{ env.SAM_STACK_NAME }} \
+            --query "Stacks[0].Outputs[?OutputKey=='FrontendUrl'].OutputValue" \
+            --output text | sed 's|http://||;s|.s3-website.*||')
+          echo "name=$BUCKET" >> $GITHUB_OUTPUT
+
+      - name: Deploy frontend to S3
+        run: |
+          aws s3 sync frontend/ s3://${{ steps.bucket.outputs.name }}/ \
+            --delete \
+            --cache-control "max-age=300"
+
+      - name: Print URLs
+        run: |
+          echo "API: ${{ steps.api.outputs.endpoint }}"
+          echo "Frontend: http://${{ steps.bucket.outputs.name }}.s3-website-${{ env.AWS_REGION }}.amazonaws.com"

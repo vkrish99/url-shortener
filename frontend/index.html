@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>URL Shortener</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="card">
+    <h1>URL Shortener</h1>
+    <p class="subtitle">Paste a long URL and get a shareable short link</p>
+
+    <form id="shorten-form">
+      <div class="input-row">
+        <input
+          id="url-input"
+          type="url"
+          placeholder="https://example.com/very/long/url"
+          required
+          autocomplete="off"
+        />
+        <button type="submit" id="submit-btn">Shorten</button>
+      </div>
+      <p id="error-msg" class="error hidden"></p>
+    </form>
+
+    <div id="result" class="result hidden">
+      <p class="result-label">Your short URL:</p>
+      <div class="result-row">
+        <a id="short-link" href="#" target="_blank" rel="noopener"></a>
+        <button id="copy-btn" title="Copy to clipboard">Copy</button>
+      </div>
+      <p id="copy-confirm" class="copy-confirm hidden">Copied!</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
